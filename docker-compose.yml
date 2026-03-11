@@ -2,8 +2,7 @@ version: '3.8'
 
 services:
   db:
-    image: postgres:15
-    container_name: newsbot_db
+    image: postgres:14
     environment:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: password
@@ -12,38 +11,22 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    restart: always
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d newsbot"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
   bot:
     build: .
-    container_name: newsbot_bot
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      BOT_TOKEN: ${BOT_TOKEN}
-      DATABASE_URL: postgresql+asyncpg://user:password@db:5432/newsbot
-    volumes:
-      - ./:/app
-    restart: always
+      BOT_TOKEN: 8797801774:AAFDWzl875K6ZJ0HO4jOsvEpYrvtOrEgUIg
+      DATABASE_URL: postgresql://user:password@db:5432/newsbot
+    depends_on:
+      - db
     command: python -m bot.main
 
   scraper:
     build: .
-    container_name: newsbot_scraper
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://user:password@db:5432/newsbot
-    volumes:
-      - ./:/app
-    restart: always
+      DATABASE_URL: postgresql://user:password@db:5432/newsbot
+    depends_on:
+      - db
     command: python -m scraper.collector
 
 volumes:

@@ -1,58 +1,102 @@
 import asyncio
-import logging
-from database.session import AsyncSessionLocal
+from datetime import datetime
+from database.session import SessionLocal
 from database.crud import SourceCRUD, HeadlineCRUD
-from bot.utils.parsers import get_parser
-from bot.config import NEWS_SOURCES, COLLECTION_INTERVAL_MINUTES
+from scraper.parsers import get_parser
+from bot.utils.config import NEWS_SOURCES, NEWS_CHECK_INTERVAL
+import logging
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-class NewsCollector:
-    async def collect_all(self):
-        """Собирает новости со всех источников"""
-        async with AsyncSessionLocal() as db:
-            # Проверяем и создаем источники если их нет
-            for name, url in NEWS_SOURCES.items():
-                await SourceCRUD.create_if_not_exists(db, name, url)
+async def collect_news():
+    """Сбор новостей из всех источников"""
+    db = SessionLocal()
+    try:
+        # Получаем все активные источники из БД
+        sources = SourceCRUD.get_active_sources(db)
+        logger.info(f"Found {len(sources)} active sources")
+        
+        for source in sources:
+            logger.info(f"Processing source: {source.name}")
             
-            sources = await SourceCRUD.get_all(db)
+            # Получаем парсер для этого источника
+            source_config = NEWS_SOURCES.get(source.code)
+            if not source_config:
+                logger.warning(f"No config for source {source.name}")
+                continue
             
-            tasks = []
-            for source in sources:
-                tasks.append(self.collect_from_source(db, source))
+            parser = get_parser(source_config['parser'])
             
-            await asyncio.gather(*tasks)
+            try:
+                # Парсим статьи
+                articles = await parser.parse(source.url)
+                logger.info(f"Found {len(articles)} articles from {source.name}")
+                
+                new_count = 0
+                for article in articles:
+                    # Проверяем, есть ли уже такая статья
+                    existing = HeadlineCRUD.get_by_url(db, article['url'])
+                    if not existing:
+                        # Сохраняем новую статью
+                        headline_data = {
+                            'source_id': source.id,
+                            'title': article['title'],
+                            'url': article['url'],
+                            'published_at': article['published_at'],
+                            'image_url': article.get('image_url'),
+                            'is_sent': False
+                        }
+                        HeadlineCRUD.create(db, headline_data)
+                        new_count += 1
+                        logger.info(f"New article: {article['title'][:50]}...")
+                
+                # Обновляем время последней проверки
+                SourceCRUD.update_last_checked(db, source.id)
+                logger.info(f"Added {new_count} new articles from {source.name}")
+                
+            except Exception as e:
+                logger.error(f"Error parsing {source.name}: {e}")
     
-    async def collect_from_source(self, db, source):
-        """Собирает новости из конкретного источника"""
+    except Exception as e:
+        logger.error(f"Error in collect_news: {e}")
+    finally:
+        db.close()
+
+async def main():
+    """Основная функция для периодического сбора"""
+    # Инициализируем источники в БД при первом запуске
+    db = SessionLocal()
+    try:
+        sources = SourceCRUD.get_active_sources(db)
+        if not sources:
+            logger.info("Initializing news sources...")
+            for code, config in NEWS_SOURCES.items():
+                SourceCRUD.create(
+                    db,
+                    code=code,
+                    name=config['name'],
+                    url=config['url'],
+                    type=config['type'],
+                    parser_type=config['parser'],
+                    icon=config.get('icon', '📰')
+                )
+            logger.info(f"Added {len(NEWS_SOURCES)} sources")
+    finally:
+        db.close()
+    
+    while True:
         try:
-            logger.info(f"Начинаю сбор новостей из {source.name}")
-            parser = get_parser(source.name, source.url)
-            headlines = await parser.parse()
+            logger.info("Starting news collection...")
+            await collect_news()
+            logger.info("News collection completed")
             
-            saved_count = 0
-            for title, url, pub_date in headlines:
-                await HeadlineCRUD.save_headline(db, source.id, title, url, pub_date)
-                saved_count += 1
+            # Ждем указанный интервал до следующего сбора
+            await asyncio.sleep(NEWS_CHECK_INTERVAL)
             
-            logger.info(f"Собрано {saved_count} новостей из {source.name}")
         except Exception as e:
-            logger.error(f"Ошибка при сборе новостей из {source.name}: {e}")
-    
-    async def run_periodically(self, interval_minutes: int = COLLECTION_INTERVAL_MINUTES):
-        """Запускает сбор новостей с заданным интервалом"""
-        logger.info(f"Запуск периодического сбора новостей (интервал: {interval_minutes} минут)")
-        
-        # Сразу выполняем первый сбор
-        await self.collect_all()
-        
-        while True:
-            logger.info(f"Ожидание {interval_minutes} минут до следующего сбора...")
-            await asyncio.sleep(interval_minutes * 60)
-            logger.info("Начинаю сбор новостей...")
-            await self.collect_all()
+            logger.error(f"Error in collection cycle: {e}")
+            await asleep(60)
 
 if __name__ == "__main__":
-    collector = NewsCollector()
-    asyncio.run(collector.run_periodically())
+    asyncio.run(main())

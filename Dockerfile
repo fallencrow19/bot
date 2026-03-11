@@ -2,19 +2,20 @@ FROM python:3.10-slim
 
 WORKDIR /app
 
-# Установка системных зависимостей
+# Устанавливаем системные зависимости
 RUN apt-get update && apt-get install -y \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# Копирование requirements.txt
+# Копируем requirements.txt и устанавливаем зависимости
 COPY requirements.txt .
-
-# Установка Python зависимостей
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Копирование кода проекта
+# Копируем весь проект
 COPY . .
 
-# Запуск бота и сборщика новостей
-CMD ["sh", "-c", "python -m bot.main & python -m scraper.collector"]
+# Создаем директорию для логов
+RUN mkdir -p /app/logs
+
+# Запускаем бота и сборщик новостей
+CMD ["python", "-m", "bot.main"]

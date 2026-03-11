@@ -1,22 +1,42 @@
 import os
-from dotenv import load_dotenv
 
-load_dotenv()
-
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-if not BOT_TOKEN:
-    raise ValueError("BOT_TOKEN не найден в переменных окружения")
-
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://user:password@db:5432/newsbot")
-
+# Источники новостей с указанием типа и правил парсинга
 NEWS_SOURCES = {
-    "bloomberg": "https://www.bloomberg.com/europe",
-    "kommersant": "https://www.kommersant.ru/",
-    "reuters": "https://www.reuters.com/",
-    "rbc": "https://www.rbc.ru/"
+    "nature_virology": {
+        "name": "Nature – Virology",
+        "url": "https://www.nature.com/subjects/virology",
+        "type": "web",
+        "parser": "nature",
+        "icon": "🔬"
+    },
+    "who_disease_outbreak": {
+        "name": "WHO Disease Outbreak News",
+        "url": "https://www.who.int/emergencies/disease-outbreak-news",
+        "type": "web",
+        "parser": "who",
+        "icon": "🌍"
+    },
+    "fiercepharma": {
+        "name": "FiercePharma",
+        "url": "https://www.fiercepharma.com/",
+        "type": "web",
+        "parser": "fiercepharma",
+        "icon": "💊"
+    },
+    "pharmjournal": {
+        "name": "Фармжурнал",
+        "url": "https://www.pharmjournal.ru/jour",
+        "type": "web",
+        "parser": "pharmjournal",
+        "icon": "📰"
+    }
 }
 
-# Настройки парсинга
-REQUEST_TIMEOUT = 10
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-COLLECTION_INTERVAL_MINUTES = 30  # Интервал сбора новостей
+# Токен бота
+BOT_TOKEN = os.getenv("BOT_TOKEN", "8797801774:AAFDWzl875K6ZJ0HO4jOsvEpYrvtOrEgUIg")
+
+# Настройки базы данных
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./newsbot.db")
+
+# Интервал проверки новостей (в секундах)
+NEWS_CHECK_INTERVAL = 300  # 5 минут

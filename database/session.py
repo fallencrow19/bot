@@ -1,11 +1,9 @@
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from bot.config import DATABASE_URL
+import os
 
-engine = create_async_engine(DATABASE_URL, echo=True)
-AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+# Используйте синхронный драйвер
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:password@db:5432/newsbot")
 
-async def get_db():
-    """Генератор сессий базы данных"""
-    async with AsyncSessionLocal() as session:
-        yield session
+engine = create_engine(DATABASE_URL, echo=True)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
